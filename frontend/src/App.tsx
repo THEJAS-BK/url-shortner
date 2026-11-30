@@ -1,8 +1,8 @@
+import HomePage from "./pages/HomePage"
+
 function App() {
   return (
-    <main className="flex min-h-screen items-center justify-center">
-      <h1 className="text-3xl font-bold">URL Shortener</h1>
-    </main>
+    <HomePage/>
   )
 }
 
