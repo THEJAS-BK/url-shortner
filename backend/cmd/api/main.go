@@ -17,6 +17,19 @@ type app struct {
 	db *pgxpool.Pool
 }
 
+func cors(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 var counter int = 0
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -31,18 +44,15 @@ func (a *app) checkAvailabilityhandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *app) createShortUrl(w http.ResponseWriter, r *http.Request) {
-	val := internal.EncodeBase62(uint64(counter + 1))
-
 	var body struct {
-		url string `json:"url`
+		URL string `json:"url"`
 	}
-	writeJSON(w, http.StatusAccepted, map[string]string{"url is ": body.url})
-
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.url == "" {
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.URL == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "url is required"})
 		return
 	}
 
+	val := internal.EncodeBase62(uint64(counter + 1))
 	writeJSON(w, http.StatusOK, map[string]string{"val": val})
 }
 
@@ -67,7 +77,7 @@ func main() {
 		Addr:         ":8080",
 		ReadTimeout:  15 * time.Second,
 		WriteTimeout: 15 * time.Second,
-		Handler:      http.NewCrossOriginProtection().Handler(mux),
+		Handler:      cors(mux),
 	}
 	a := &app{db: pool}
 	mux.HandleFunc("/api/check-availability/{url}", a.checkAvailabilityhandler)
