@@ -1,5 +1,5 @@
 import {useState} from "react"
-import {checkAvailability} from "../api/urls"
+import {checkAvailability, createShortUrl} from "../api/urls"
 export default function HomePage() {
     const [longUrl, setLongUrl] = useState<string>("");
     const [customShortUrl, setCustomShortUrl] = useState<string>("");
@@ -19,8 +19,20 @@ export default function HomePage() {
   }
 
     const handleShortenUrl=()=>{
-
-    }
+      console.log(longUrl, customShortUrl)
+       if(longUrl.length>0 && customShortUrl.length>3){
+        createShortUrl(longUrl, customShortUrl).then((data)=>{
+          if(data.val){
+            console.log(data);
+            alert("Short URL created successfully");
+          }else{
+            alert("Error creating short URL");
+          }
+        })
+      }else{
+        alert("Please enter a valid long URL and custom short URL must be at least 4 characters long");
+       }
+  }
 
   return (
     <div className="flex min-h-screen items-center justify-center flex-col gap-4">

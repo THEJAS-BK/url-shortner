@@ -3,12 +3,14 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"os"
 	"time"
 
 	"github.com/THEJAS-BK/url-shortner/internal"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
 )
@@ -43,17 +45,52 @@ func (a *app) checkAvailabilityhandler(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"alias": alias})
 }
 
+// ! create url
+
 func (a *app) createShortUrl(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		URL string `json:"url"`
+		ShortUrl string `json:"longUrl"`
+		LongUrl  string `json:"customShortUrl"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.URL == "" {
+
+	//error check
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.ShortUrl == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "url is required"})
 		return
 	}
 
-	val := internal.EncodeBase62(uint64(counter + 1))
-	writeJSON(w, http.StatusOK, map[string]string{"val": val})
+	if len(body.LongUrl) > 16 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Custom short url must be at most 16 characters"})
+		return
+	}
+
+	var id uint64
+
+	err := a.db.QueryRow(r.Context(), `SELECT nextval('urls_id_seq')`).Scan(&id)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Could not generate id"})
+	}
+
+	code := body.LongUrl
+	if code == "" {
+		code = internal.EncodeBase62(id)
+	}
+
+	_, err = a.db.Exec(r.Context(),
+		`INSERT INTO urls (id, code,long_url) VALUES ($1,$2,$3)`,
+		id, code, body.LongUrl,
+	)
+
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "short url already taken"})
+			return
+		}
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "Could not save Url"})
+		return
+	}
+	writeJSON(w, http.StatusInternalServerError, map[string]string{"code": code})
 }
 
 func main() {
@@ -81,7 +118,7 @@ func main() {
 	}
 	a := &app{db: pool}
 	mux.HandleFunc("/api/check-availability/{url}", a.checkAvailabilityhandler)
-	mux.HandleFunc("/api/create-url", a.createShortUrl)
+	mux.HandleFunc("/api/create-short-url", a.createShortUrl)
 
 	log.Println("Server started succussfully")
 	log.Fatal(srv.ListenAndServe())

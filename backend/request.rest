@@ -1,1 +1,11 @@
 GET http://localhost:8080//api/check-availability/uo HTTP/1.1
+
+###
+
+POST http://localhost:8080/api/create-short-url HTTP/1.1
+Content-Type: application/json
+
+{
+    "longUrl": "https://www.google.com",
+    "customShortUrl": "uods"
+}
