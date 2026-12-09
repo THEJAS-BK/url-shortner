@@ -32,17 +32,10 @@ func cors(next http.Handler) http.Handler {
 	})
 }
 
-var counter int = 0
-
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	json.NewEncoder(w).Encode(v)
-}
-
-func (a *app) checkAvailabilityhandler(w http.ResponseWriter, r *http.Request) {
-	alias := r.PathValue("url")
-	writeJSON(w, http.StatusOK, map[string]string{"alias": alias})
 }
 
 // ! create url
@@ -58,7 +51,6 @@ func (a *app) createShortUrl(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "url is required"})
 		return
 	}
-
 	if len(body.LongUrl) > 16 {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Custom short url must be at most 16 characters"})
 		return
@@ -69,6 +61,7 @@ func (a *app) createShortUrl(w http.ResponseWriter, r *http.Request) {
 	err := a.db.QueryRow(r.Context(), `SELECT nextval('urls_id_seq')`).Scan(&id)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Could not generate id"})
+		return
 	}
 
 	code := body.LongUrl
@@ -90,7 +83,7 @@ func (a *app) createShortUrl(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "Could not save Url"})
 		return
 	}
-	writeJSON(w, http.StatusInternalServerError, map[string]string{"code": code})
+	writeJSON(w, http.StatusCreated, map[string]string{"code": code})
 }
 
 func main() {
@@ -117,9 +110,8 @@ func main() {
 		Handler:      cors(mux),
 	}
 	a := &app{db: pool}
-	mux.HandleFunc("/api/check-availability/{url}", a.checkAvailabilityhandler)
-	mux.HandleFunc("/api/create-short-url", a.createShortUrl)
 
+	mux.HandleFunc("/api/create-short-url", a.createShortUrl)
 	log.Println("Server started succussfully")
 	log.Fatal(srv.ListenAndServe())
 }
